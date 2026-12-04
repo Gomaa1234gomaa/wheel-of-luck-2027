@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>عجلة الحظ</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: #0f172a; color: white; margin: 0; padding: 20px; text-align: center; }
+    h1 { color: #38bdf8; }
+    
+    .input-area { display: flex; gap: 10px; margin-bottom: 20px; }
+    input { flex: 1; padding: 15px; border-radius: 10px; border: 2px solid #334155; background: #1e293b; color: white; font-size: 16px; outline: none; }
+    input:focus { border-color: #38bdf8; }
+    
+    button { background: #38bdf8; color: #0f172a; border: none; padding: 15px 25px; font-size: 16px; border-radius: 10px; font-weight: bold; cursor: pointer; transition: all 0.1s ease; box-shadow: 0 4px 15px rgba(56, 189, 248, 0.2); outline: none; }
+    button:active { transform: scale(0.95); }
+    
+    .names-list { background: #1e293b; border-radius: 10px; padding: 15px; margin-bottom: 20px; min-height: 50px; text-align: right; border: 1px solid #334155; }
+    .name-item { padding: 10px; border-bottom: 1px solid #334155; font-size: 16px; }
+    
+    .draw-btn { background: #f59e0b; width: 100%; margin-bottom: 15px; font-size: 20px; }
+    .clear-btn { background: #ef4444; color: white; width: 100%; margin-bottom: 25px; }
+    
+    .result { font-size: 28px; font-weight: bold; color: #4ade80; background: #1e293b; padding: 25px; border-radius: 12px; border: 2px dashed #4ade80; min-height: 50px; display: flex; align-items: center; justify-content: center; }
+    
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.8); display: none; justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(5px); }
+    .modal-overlay.active { display: flex; }
+    .modal-box { background: #1e293b; padding: 25px; border-radius: 15px; width: 85%; max-width: 350px; border: 1px solid #334155; animation: popIn 0.3s ease-out; }
+    @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal-box h3 { margin-top: 0; color: #fff; }
+    .modal-box p { color: #94a3b8; margin-bottom: 25px; line-height: 1.5; }
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions button { flex: 1; padding: 12px; }
+    .btn-cancel { background: #475569; color: white; }
+  </style>
+</head>
+<body>
+
+  <h1>🎡 عجلة الحظ</h1>
+
+  <div class="input-area">
+    <input type="text" id="nameInput" placeholder="اكتب الاسم هنا...">
+    <button onclick="addName()">ضيف اسم</button>
+  </div>
+
+  <div class="names-list" id="namesList"></div>
+  <button class="draw-btn" onclick="drawWinner()">🎲 اسحب الآن</button>
+  <button class="clear-btn" onclick="checkAndClear()">🗑️ مسح كل الأسماء</button>
+  <div class="result" id="result">النتيجة هتظهر هنا...</div>
+
+  <!-- نافذة تأكيد المسح الكلي -->
+  <div class="modal-overlay" id="clearModal">
+    <div class="modal-box">
+      <h3>مسح الأسماء 🗑️</h3>
+      <p>متأكد إنك عايز تمسح كل الأسماء؟</p>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal('clear')">إلغاء</button>
+        <button class="clear-btn" style="margin:0;" onclick="confirmClear()">مسح</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تنبيه -->
+  <div class="modal-overlay" id="alertModal">
+    <div class="modal-box">
+      <h3>تنبيه ⚠️</h3>
+      <p id="alertMessage">رسالة التنبيه</p>
+      <div class="modal-actions">
+        <button onclick="closeModal('alert')" style="width: 100%;">حسناً</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة الفائز -->
+  <div class="modal-overlay" id="winnerModal">
+    <div class="modal-box">
+      <h3>مبروك للفائز! 🏆</h3>
+      <p id="winnerText">عايز تمسح الاسم ده ولا تسيبه؟</p>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="keepWinner()">سيبه</button>
+        <button class="clear-btn" style="margin:0;" onclick="removeWinner()">امسحه</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let names = [];
+    let currentWinner = "";
+
+    function addName() {
+      let input = document.getElementById("nameInput");
+      let name = input.value.trim();
+      if (name !== "") {
+        names.push(name);
+        input.value = "";
+        updateList();
+      } else {
+        showAlert("محتاج تكتب اسم الأول!");
+      }
+    }
+
+    function updateList() {
+      let list = document.getElementById("namesList");
+      list.innerHTML = "";
+      if (names.length === 0) {
+        list.innerHTML = "<div style='color:#94a3b8; text-align:center;'>مفيش أسماء لسه...</div>";
+        return;
+      }
+      names.forEach((name, index) => {
+        list.innerHTML += `<div class="name-item"><strong>${index + 1}.</strong> ${name}</div>`;
+      });
+    }
+
+    function drawWinner() {
+      if (names.length === 0) {
+        showAlert("مفيش أسماء عشان نسحب عليها! ضيف أسماء الأول.");
+        return;
+      }
+      
+      let resultDiv = document.getElementById("result");
+      resultDiv.innerText = "جاري السحب... ⏳";
+      
+      let count = 0;
+      let interval = setInterval(() => {
+        let randomIndex = Math.floor(Math.random() * names.length);
+        resultDiv.innerText = names[randomIndex];
+        count++;
+        
+        if (count > 15) {
+          clearInterval(interval);
+          let finalIndex = Math.floor(Math.random() * names.length);
+          currentWinner = names[finalIndex];
+          resultDiv.innerText = "🏆 " + currentWinner;
+          
+          document.getElementById("winnerText").innerText = `الاسم اللي طلع هو "${currentWinner}". عايز تمسحه عشان متسحبوش تاني ولا تسيبه؟`;
+          openModal('winner');
+        }
+      }, 100);
+    }
+
+    function removeWinner() {
+      names = names.filter(n => n !== currentWinner);
+      updateList();
+      closeModal('winner');
+      document.getElementById("result").innerText = "جاهز للسحب اللي بعده! 🎲";
+    }
+
+    function keepWinner() {
+      closeModal('winner');
+      document.getElementById("result").innerText = "جاهز للسحب اللي بعده! 🎲";
+    }
+
+    // دالة زرار المسح
+    function checkAndClear() {
+      // لو مفيش أسماء، نطلع رسالة التنبيه ومش هنفتح رسالة التأكيد
+      if (names.length === 0) {
+        showAlert("مفيش أسماء عشان نمسحها! ضيف أسماء الأول.");
+      } else {
+        // لو فيه أسماء، نفتح رسالة التأكيد عادي
+        openModal('clear');
+      }
+    }
+
+    function confirmClear() {
+      names = [];
+      document.getElementById("result").innerText = "النتيجة هتظهر هنا...";
+      updateList();
+      closeModal('clear');
+    }
+
+    function openModal(type) {
+      document.getElementById(type + "Modal").classList.add("active");
+    }
+    function closeModal(type) {
+      document.getElementById(type + "Modal").classList.remove("active");
+    }
+    function showAlert(msg) {
+      document.getElementById("alertMessage").innerText = msg;
+      openModal('alert');
+    }
+
+    document.getElementById("nameInput").addEventListener("keypress", function(event) {
+      if (event.key === "Enter") addName();
+    });
+
+    updateList();
+  </script>
+
+</body>
+</html>
